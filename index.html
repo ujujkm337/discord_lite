@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Browser Discord Lite</title>
+<style>
+body {
+  margin:0;
+  font-family: 'Inter', sans-serif;
+  background: #0d0d12;
+  color:#fff;
+  display:flex;
+  height:100vh;
+  overflow:hidden;
+}
+
+/* Панель каналов / меню */
+#sidebar {
+  width:70px;
+  background:#13131a;
+  border-right:1px solid #2a2a38;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  padding-top:15px;
+  gap:15px;
+  box-shadow:0 0 15px rgba(0,0,0,0.5);
+}
+
+#sidebar .icon {
+  width:45px;
+  height:45px;
+  background:#1a1a25;
+  border-radius:12px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:22px;
+  transition:.2s;
+  cursor:pointer;
+}
+#sidebar .icon:hover { background:#5a45ff; box-shadow:0 0 10px #5a45ff; }
+
+/* Основной контейнер */
+#wrapper {
+  flex:1;
+  display:flex;
+}
+
+/* Чат */
+#chat {
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  padding:20px;
+  background:#111118;
+  backdrop-filter:blur(10px);
+  border-left:1px solid #242434;
+}
+
+#messages {
+  flex:1;
+  overflow-y:auto;
+  background:rgba(255,255,255,0.02);
+  border-radius:8px;
+  padding:15px;
+  border:1px solid #2b2b3d;
+  box-shadow:inset 0 0 15px rgba(0,0,0,0.5);
+}
+
+.msg {
+  margin-bottom:15px;
+  background:#1a1a24;
+  padding:10px;
+  border-radius:6px;
+  border:1px solid #2f2f42;
+  transition:0.25s;
+}
+.msg:hover { border-color:#5a45ff; box-shadow:0 0 6px #5a45ff; }
+
+.email {
+  font-size:11px;
+  opacity:.6;
+  margin-bottom:4px;
+}
+
+/* Поле ввода */
+#messageInput {
+  width:100%;
+  padding:12px;
+  border:none;
+  border-radius:8px;
+  background:#1a1a24;
+  color:#fff;
+  margin-top:10px;
+  outline:none;
+  border:1px solid #2f2f42;
+}
+#messageInput:focus { border-color:#5a45ff; box-shadow:0 0 6px #5a45ff; }
+
+button {
+  margin-top:10px;
+  padding:12px;
+  border:none;
+  border-radius:8px;
+  background:#5a45ff;
+  color:#fff;
+  cursor:pointer;
+  transition:.25s;
+  font-weight:600;
+}
+button:hover { box-shadow:0 0 12px #5a45ff; }
+
+/* Окно входа */
+#auth {
+  margin:auto;
+  width:360px;
+  background:#13131a;
+  padding:25px;
+  border-radius:10px;
+  box-shadow:0 0 25px rgba(90,69,255,0.4);
+  display:none;
+}
+#auth input { padding:12px; border-radius:8px; background:#1a1a24; border:1px solid #2f2f42; color:white; }
+#auth input:focus { border-color:#5a45ff; box-shadow:0 0 6px #5a45ff; }
+</style>
+</head>
+<body>
+
+<div id="auth">
+  <h2>Вход / Регистрация</h2>
+  <input id="email" type="email" placeholder="Email" />
+  <input id="password" type="password" placeholder="Пароль" />
+  <button id="loginBtn">Войти</button>
+  <button id="registerBtn">Регистрация</button>
+</div>
+
+<div id="chat">
+  <h2>Чат</h2>
+  <div id="messages"></div>
+  <input id="messageInput" type="text" placeholder="Введите сообщение" />
+  <button id="sendBtn">Отправить</button>
+  <button id="logoutBtn" style="margin-top:10px;background:#d33;">Выйти</button>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getFirestore, collection, addDoc, onSnapshot, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyC3CTXhbHi_RNKxUjEpkReL39TzmFPr5m4",
+  authDomain: "discordlite-babdc.firebaseapp.com",
+  projectId: "discordlite-babdc",
+  storageBucket: "discordlite-babdc.firebasestorage.app",
+  messagingSenderId: "998025464657",
+  appId: "1:998025464657:web:366dc987e6836d0c5e6170",
+  measurementId: "G-1H75VHH327"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const authDiv = document.getElementById("auth");
+const chatDiv = document.getElementById("chat");
+const email = document.getElementById("email");
+const password = document.getElementById("password");
+const loginBtn = document.getElementById("loginBtn");
+const registerBtn = document.getElementById("registerBtn");
+const logoutBtn = document.getElementById("logoutBtn");
+const messagesDiv = document.getElementById("messages");
+const messageInput = document.getElementById("messageInput");
+const sendBtn = document.getElementById("sendBtn");
+
+onAuthStateChanged(auth, user => {
+  if (user) {
+    authDiv.style.display = "none";
+    chatDiv.style.display = "block";
+    loadMessages();
+  } else {
+    chatDiv.style.display = "none";
+    authDiv.style.display = "block";
+  }
+});
+
+loginBtn.onclick = () => signInWithEmailAndPassword(auth, email.value, password.value).catch(alert);
+registerBtn.onclick = () => createUserWithEmailAndPassword(auth, email.value, password.value).catch(alert);
+logoutBtn.onclick = () => signOut(auth);
+
+sendBtn.onclick = async () => {
+  if (messageInput.value.trim() === "") return;
+  await addDoc(collection(db, "messages"), {
+    text: messageInput.value,
+    email: auth.currentUser.email,
+    createdAt: serverTimestamp()
+  });
+  messageInput.value = "";
+};
+
+function loadMessages() {
+  const q = query(collection(db, "messages"), orderBy("createdAt"));
+  onSnapshot(q, snapshot => {
+    messagesDiv.innerHTML = "";
+    snapshot.forEach(doc => {
+      const data = doc.data();
+      const div = document.createElement("div");
+      div.className = "msg";
+      div.innerHTML = `<div class="email">${data.email}</div><div>${data.text}</div>`;
+      messagesDiv.appendChild(div);
+      messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    });
+  });
+}
+</script>
+
+</body>
+</html>
